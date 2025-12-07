@@ -1,0 +1,57 @@
+name: 'Send Zulip notification'
+description: 'Send a Zulip notification to a specified channel/stream.'
+inputs:
+  message:
+    description: 'Text of the message to include in the notification'
+    required: true
+runs:
+  using: "composite"
+  steps:
+    - name: Figure out where to send the notification to
+      id: notification-destination
+      shell: bash
+      run: |
+        case "${{ github.repository }}" in
+          # Let's try to figure out where we want to send the message to
+          #  without requiring the input params, so that in the future we wouldn't need
+          #  to go to all the repos using this one and update them if we decide to change things up a bit.
+          "hibernate/hibernate-validator")
+            echo "stream=hibernate-validator-dev" >> "$GITHUB_OUTPUT"
+            echo "topic=GitHub workflow failures" >> "$GITHUB_OUTPUT"
+          ;;
+          "hibernate/hibernate-search")
+            echo "stream=hibernate-search-dev" >> "$GITHUB_OUTPUT"
+            echo "topic=GitHub workflow failures" >> "$GITHUB_OUTPUT"
+          ;;
+          "hibernate/hibernate-orm")
+            echo "stream=hibernate-orm-dev" >> "$GITHUB_OUTPUT"
+            echo "topic=GitHub workflow failures" >> "$GITHUB_OUTPUT"
+          ;;
+          "hibernate/hibernate-reactive")
+            echo "stream=hibernate-reactive-dev" >> "$GITHUB_OUTPUT"
+            echo "topic=GitHub workflow failures" >> "$GITHUB_OUTPUT"
+          ;;
+          * )
+          # well... just post to infra and hope for the best :) ?
+            if [[ "$REPO_BRANCH_1" =~ "^hibernate/.*$" ]]; then
+              echo "stream=hibernate-infra" >> "$GITHUB_OUTPUT"
+              echo "topic=GitHub workflow failures" >> "$GITHUB_OUTPUT"
+            else
+              echo "SKIP: '${{ github.repository }}' is not in the Hibernate organization. No notifications will be sent."
+              echo "stream=" >> "$GITHUB_OUTPUT"
+              echo "topic=" >> "$GITHUB_OUTPUT"
+            fi
+          ;;
+        esac
+    - name: Notify the build failure
+      uses: zulip/github-actions-zulip/send-message@e4c8f27c732ba9bd98ac6be0583096dea82feea5 # v1.0.2
+      if: ${{ steps.notification-destination.outputs.stream != '' }}
+      with:
+        api-key: ${{ secrets.ZULIP_GITHUB_WORKFLOW_NOTIFICATION_API_KEY }}
+        email: ${{ secrets.ZULIP_GITHUB_WORKFLOW_NOTIFICATION_EMAIL }}
+        organization-url: "https://hibernate.zulipchat.com"
+        type: "stream"
+        to: "${{steps.notification-destination.outputs.stream}}"
+        topic: "${{steps.notification-destination.outputs.topic}}"
+        content: "${{inputs.message}}"
+
